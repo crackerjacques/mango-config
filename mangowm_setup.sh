@@ -80,10 +80,19 @@ step_mango() {
 	say "mango"
 	# drop the patch applied by an earlier run so the pull can fast-forward
 	[ -d "$SRC/mango/.git" ] && git -C "$SRC/mango" reset -q --hard
-	fetch https://github.com/mangowm/mango.git mango
-	curl -fsSL -o "$SRC/mango-im-replay-no-rebind.patch" \
-		"$RAW/patches/mango-im-replay-no-rebind.patch"
-	git -C "$SRC/mango" apply "$SRC/mango-im-replay-no-rebind.patch"
+	fetch https://github.com/mangowm/mango.git mango "$MANGO_REF"
+	# the IME patch: the first of ours that fits this mango; without one it
+	# still builds and runs, only the IME fix is missing
+	local patch fitted=""
+	for patch in mango-im-replay-no-rebind.patch mango-im-replay-no-rebind-2026-10.patch; do
+		curl -fsSL -o "$SRC/$patch" "$RAW/patches/$patch" || continue
+		if git -C "$SRC/mango" apply --check "$SRC/$patch" 2>/dev/null; then
+			git -C "$SRC/mango" apply "$SRC/$patch"
+			fitted=$patch
+			break
+		fi
+	done
+	[ -n "$fitted" ] || echo "WARNING: no input method patch fits this mango; building without it" >&2
 	build mango
 	sudo mkdir -p /usr/share/wayland-sessions
 	sudo ln -sf /usr/local/share/wayland-sessions/mango.desktop /usr/share/wayland-sessions/
@@ -137,6 +146,25 @@ step_config() {
 }
 
 # fcitx5 engine picked at the start (choose_ime) and the package that has it
+# mango to build. The pin is the last commit before an input rework
+# (2026-10-07) after which touch no longer reaches the on-screen keyboard.
+MANGO_PIN=cb153f63c996dccc6b36c78457f4cbdde32871e0
+MANGO_REF=$MANGO_PIN
+
+choose_mango() {
+	cat <<EOF
+  mango version:
+    1) October 6, 2026 - touch works on the on-screen keyboard
+    2) latest - newer, but touch may not reach the on-screen keyboard
+
+EOF
+	read -r -p "Choose [1-2] (1): " n </dev/tty
+	case "$n" in
+		2) MANGO_REF=main ;;
+		*) MANGO_REF=$MANGO_PIN ;;
+	esac
+}
+
 IME=""
 IME_PKG=""
 
@@ -270,6 +298,9 @@ cat <<EOF
   Sources go to $SRC. This takes a while on the Raspberry Pi.
 
 EOF
+case " ${*:-$ALL} " in
+	*" mango "*) choose_mango; echo ;;
+esac
 case " ${*:-$ALL} " in
 	*" ime "*) choose_ime; echo ;;
 esac
