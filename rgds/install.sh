@@ -13,6 +13,19 @@ install -m 644 49-rgds-touch.rules /etc/polkit-1/rules.d/
 install -m 644 icons/*.svg /usr/share/icons/hicolor/scalable/apps/
 gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
+# lid switch names depend on the mango built: fold/unfold before November
+# 2026, lid_on/lid_off after. Write the ones it knows (bind.conf sources this).
+home=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+if grep -q lid_on "$(command -v mango)" 2>/dev/null; then
+	on=lid_on off=lid_off
+else
+	on=fold off=unfold
+fi
+mkdir -p "$home/.config"
+printf 'switchbind=%s,spawn,rgds-lid fold\nswitchbind=%s,spawn,rgds-lid unfold\n' "$on" "$off" \
+	>"$home/.config/mango-switch.conf"
+chown "${SUDO_USER:-root}": "$home/.config/mango-switch.conf"
+
 mkdir -p /usr/local/share/applications
 printf '[Desktop Entry]\nType=Application\nName=Toggle Pad-as-Keyboard\nHidden=true\n' \
 	>/usr/local/share/applications/rgds-pad2key-toggle.desktop
